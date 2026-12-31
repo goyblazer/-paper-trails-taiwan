@@ -1,1 +1,38 @@
-
+name: Refresh Paper Trails directory
+on:
+  schedule:
+    # 09:17 Taipei every day; Monday refreshes all four sources.
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: paper-trails-data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synchronize open data
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python sync.py --data-only --all
+          else
+            python sync.py --data-only
+          fi
+      - name: Publish directory JSON
+        run: |
+          if git diff --quiet -- directory.json; then
+            echo 'No changes'
+            exit 0
+          fi
+          git config user.name 'paper-trails-sync[bot]'
+          git config user.email 'paper-trails-sync[bot]@users.noreply.github.com'
+          git add directory.json
+          git commit -m 'Refresh public directory data'
+          git push
